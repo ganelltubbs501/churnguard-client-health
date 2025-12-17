@@ -6,11 +6,11 @@ export function useGeminiAnalysis() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const generateMessage = async (client: Client, risks: string[]) => {
+  const generateMessage = async (client: Client, risk: string, playbook: string) => {
     try {
       setLoading(true);
       setError(null);
-      return await geminiService.generateOutreachMessage(client, risks);
+      return await geminiService.generateOutreachMessage(client, risk, playbook);
     } catch (err) {
       setError('Failed to generate message');
       return null;

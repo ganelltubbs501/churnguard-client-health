@@ -29,12 +29,16 @@ export interface RiskBreakdown {
   adoption: number;
 }
 
+export type Segment = 'SMB' | 'Mid-Market' | 'Enterprise';
+
 export interface Client {
   id: string;
   name: string;
   company: string;
-  segment: 'SMB' | 'Mid-Market' | 'Enterprise';
+  segment: Segment;
   healthScore: number;
+  confidenceScore: number; // 0-100 based on data volume
+  scoreExplanation: string; // "Why this score?"
   riskLevel: RiskLevel;
   riskBreakdown: RiskBreakdown;
   lastScoreAt: number;
@@ -45,17 +49,11 @@ export interface Intervention {
   id: string;
   clientId: string;
   reason: string;
+  playbook: string; // e.g., 'Retraining', 'Executive Alignment'
   generatedMessage: string;
   status: 'pending' | 'sent' | 'resolved' | 'churned';
+  outcome?: 'positive' | 'negative' | 'no_response'; // Closed-loop feedback
   createdAt: number;
-}
-
-export interface RiskAnalysis {
-  riskLevel: 'critical' | 'at_risk' | 'healthy';
-  primaryRiskFactor: string;
-  secondaryRisks: string[];
-  confidence: number;
-  likelyCause: string;
 }
 
 export interface AppState {

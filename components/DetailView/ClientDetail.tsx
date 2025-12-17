@@ -13,7 +13,8 @@ interface Props {
   isLive: boolean;
   onToggleLive: () => void;
   onSimulate: (type: string) => void;
-  onSaveIntervention: (msg: string) => void;
+  onSaveIntervention: (msg: string, playbook: string) => void;
+  onOutcome: (id: string, outcome: 'positive' | 'negative') => void;
 }
 
 export function ClientDetail({ 
@@ -23,7 +24,8 @@ export function ClientDetail({
   isLive, 
   onToggleLive, 
   onSimulate,
-  onSaveIntervention 
+  onSaveIntervention,
+  onOutcome
 }: Props) {
   return (
     <div className="h-full flex flex-col">
@@ -76,6 +78,7 @@ export function ClientDetail({
                     client={client} 
                     interventions={interventions} 
                     onSave={onSaveIntervention}
+                    onOutcome={onOutcome}
                   />
                   <SignalLog events={events} />
              </div>

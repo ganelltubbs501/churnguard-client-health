@@ -2,8 +2,12 @@ import React from 'react';
 import { Client, RiskLevel } from '../../types';
 import { StatusBadge } from '../Common/StatusBadge';
 import { LineChart, Line, ResponsiveContainer, Tooltip } from 'recharts';
+import { AlertCircle, HelpCircle } from 'lucide-react';
 
 export function MetricsSection({ client }: { client: Client }) {
+  // Color based on confidence
+  const confColor = client.confidenceScore > 75 ? 'bg-blue-500' : client.confidenceScore > 40 ? 'bg-yellow-500' : 'bg-red-500';
+
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between h-full">
         <div className="flex justify-between items-start">
@@ -19,9 +23,29 @@ export function MetricsSection({ client }: { client: Client }) {
                     <span className="text-slate-400">/ 100</span>
                 </div>
             </div>
-            <StatusBadge level={client.riskLevel} />
+            <div className="flex flex-col items-end gap-2">
+                <StatusBadge level={client.riskLevel} />
+                <div className="flex items-center gap-1.5 text-xs text-slate-500" title="Based on data volume in last 30 days">
+                    <span className="font-medium">Conf:</span>
+                    <div className="w-12 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div className={`h-full ${confColor}`} style={{ width: `${client.confidenceScore}%` }} />
+                    </div>
+                    <span>{client.confidenceScore}%</span>
+                </div>
+            </div>
         </div>
-        <div className="h-24 mt-4 -mx-2">
+
+        {/* Explainability Block */}
+        <div className="mt-4 mb-2 p-3 bg-slate-50 rounded-lg border border-slate-100">
+             <div className="flex items-start gap-2">
+                 <AlertCircle size={14} className="text-slate-400 mt-0.5 shrink-0" />
+                 <p className="text-xs text-slate-600 leading-snug">
+                     <span className="font-semibold text-slate-700">Why this score?</span> {client.scoreExplanation}
+                 </p>
+             </div>
+        </div>
+
+        <div className="h-20 -mx-2">
             <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={client.scoreHistory}>
                     <Line 

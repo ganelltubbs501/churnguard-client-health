@@ -85,13 +85,15 @@ export default function App() {
 
         setEvents(prev => [...prev, newEvent]);
 
-        // Recalculate Score
-        // Get all events for this client including new one
+        // Recalculate Score with new Robust Engine
         const allClientEvents = [...events, newEvent].filter(e => e.clientId === targetClient.id);
         const metrics = scoringEngine.calculateMetrics(allClientEvents);
         const breakdown = scoringEngine.calculateRiskBreakdown(metrics);
-        const score = scoringEngine.calculateHealthScore(breakdown);
+        const weights = scoringEngine.getWeights(targetClient.segment);
+        const score = scoringEngine.calculateHealthScore(breakdown, weights);
         const riskLevel = scoringEngine.getRiskLevel(score);
+        const confidence = scoringEngine.calculateConfidence(metrics.totalEventsLast30d);
+        const explanation = scoringEngine.generateExplanation(breakdown, metrics);
 
         const newHistory = [...targetClient.scoreHistory];
         if (Math.abs(targetClient.healthScore - score) > 0) {
@@ -102,6 +104,8 @@ export default function App() {
         updateClient({
             ...targetClient,
             healthScore: score,
+            confidenceScore: confidence,
+            scoreExplanation: explanation,
             riskLevel,
             riskBreakdown: breakdown,
             scoreHistory: newHistory,
@@ -135,34 +139,43 @@ export default function App() {
 
     setEvents(prev => [...prev, newEvent]);
     
-    // Update Score Logic (Duplicate of above, ideally extracted to a helper function, 
-    // but simplified here for the sake of the single-file constraint in logic)
+    // Update Score Logic (Duplicate logic, simplified for constraints)
     const allClientEvents = [...events, newEvent].filter(e => e.clientId === selectedClient.id);
     const metrics = scoringEngine.calculateMetrics(allClientEvents);
     const breakdown = scoringEngine.calculateRiskBreakdown(metrics);
-    const score = scoringEngine.calculateHealthScore(breakdown);
+    const weights = scoringEngine.getWeights(selectedClient.segment);
+    const score = scoringEngine.calculateHealthScore(breakdown, weights);
     const riskLevel = scoringEngine.getRiskLevel(score);
+    const confidence = scoringEngine.calculateConfidence(metrics.totalEventsLast30d);
+    const explanation = scoringEngine.generateExplanation(breakdown, metrics);
     
     updateClient({
         ...selectedClient,
         healthScore: score,
+        confidenceScore: confidence,
+        scoreExplanation: explanation,
         riskLevel,
         riskBreakdown: breakdown,
         lastScoreAt: Date.now()
     });
   };
 
-  const handleSaveIntervention = (msg: string) => {
+  const handleSaveIntervention = (msg: string, playbook: string) => {
       if (!selectedClient) return;
       const newIntervention: Intervention = {
           id: `i-${Date.now()}`,
           clientId: selectedClient.id,
           reason: 'Manual Intervention',
+          playbook,
           generatedMessage: msg,
           status: 'sent',
           createdAt: Date.now()
       };
       setInterventions(prev => [...prev, newIntervention]);
+  };
+
+  const handleOutcome = (id: string, outcome: 'positive' | 'negative') => {
+      setInterventions(prev => prev.map(i => i.id === id ? { ...i, outcome } : i));
   };
 
   return (
@@ -194,6 +207,7 @@ export default function App() {
                   onToggleLive={() => setIsLiveMode(!isLiveMode)}
                   onSimulate={handleSimulateEvent}
                   onSaveIntervention={handleSaveIntervention}
+                  onOutcome={handleOutcome}
                 />
               ) : (
                 <div className="h-full flex items-center justify-center text-slate-400">

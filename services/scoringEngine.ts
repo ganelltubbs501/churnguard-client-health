@@ -1,4 +1,4 @@
-import { ClientEvent, RiskBreakdown, RiskLevel } from '../types';
+import { ClientEvent, RiskBreakdown, RiskLevel, Segment } from '../types';
 
 export interface ScoringWeights {
   email: number;
@@ -8,20 +8,21 @@ export interface ScoringWeights {
   adoption: number;
 }
 
-const DEFAULT_WEIGHTS: ScoringWeights = {
-  email: 0.2,
-  meetings: 0.25,
-  payment: 0.2,
-  support: 0.25,
-  adoption: 0.1
+// Segment-based weighting: Enterprise cares more about relationships (meetings), SMB about cashflow (payments)
+const SEGMENT_WEIGHTS: Record<Segment, ScoringWeights> = {
+  'Enterprise': { email: 0.25, meetings: 0.3, payment: 0.1, support: 0.15, adoption: 0.2 },
+  'Mid-Market': { email: 0.2, meetings: 0.2, payment: 0.25, support: 0.2, adoption: 0.15 },
+  'SMB': { email: 0.15, meetings: 0.1, payment: 0.4, support: 0.2, adoption: 0.15 },
 };
 
 export class ScoringEngine {
-  constructor(private weights: ScoringWeights = DEFAULT_WEIGHTS) {}
-
-  // Helper: Clamp a value between min and max
+  
   private clamp(num: number, min: number, max: number) {
       return Math.min(Math.max(num, min), max);
+  }
+
+  getWeights(segment: Segment): ScoringWeights {
+    return SEGMENT_WEIGHTS[segment] || SEGMENT_WEIGHTS['Mid-Market'];
   }
 
   calculateMetrics(events: ClientEvent[]) {
@@ -50,7 +51,8 @@ export class ScoringEngine {
         pay60: avg(getPayments(events60d)) || 1,
         sent14: avg(getSupport(events14d)),
         feat14: getFeatures(events14d),
-        feat60: getFeatures(events60d) || 1
+        feat60: getFeatures(events60d) || 1,
+        totalEventsLast30d: events.filter(e => e.timestamp > now - 30 * day).length
     };
   }
 
@@ -83,15 +85,46 @@ export class ScoringEngine {
       };
   }
 
-  calculateHealthScore(breakdown: RiskBreakdown): number {
+  calculateHealthScore(breakdown: RiskBreakdown, weights: ScoringWeights): number {
     const totalRisk = 
-      (breakdown.email * this.weights.email) +
-      (breakdown.meetings * this.weights.meetings) +
-      (breakdown.payment * this.weights.payment) +
-      (breakdown.support * this.weights.support) +
-      (breakdown.adoption * this.weights.adoption);
+      (breakdown.email * weights.email) +
+      (breakdown.meetings * weights.meetings) +
+      (breakdown.payment * weights.payment) +
+      (breakdown.support * weights.support) +
+      (breakdown.adoption * weights.adoption);
 
     return Math.round(100 - (totalRisk * 100));
+  }
+
+  calculateConfidence(eventCount30d: number): number {
+    // Basic heuristic: 50 events/month is "full confidence"
+    return Math.min(100, Math.round((eventCount30d / 50) * 100));
+  }
+
+  generateExplanation(breakdown: RiskBreakdown, metrics: any): string {
+    const risks = [
+      { key: 'email', val: breakdown.email, label: 'Email Responsiveness' },
+      { key: 'meetings', val: breakdown.meetings, label: 'Meeting Attendance' },
+      { key: 'payment', val: breakdown.payment, label: 'Payment Velocity' },
+      { key: 'support', val: breakdown.support, label: 'Support Sentiment' },
+      { key: 'adoption', val: breakdown.adoption, label: 'Feature Adoption' },
+    ];
+    
+    // Find top risk
+    risks.sort((a, b) => b.val - a.val);
+    const topRisk = risks[0];
+
+    if (topRisk.val < 0.2) return "Client behavior is stable across all metrics.";
+
+    // Logic for explanation string based on metric type
+    switch (topRisk.key) {
+      case 'email': return `Response time slowed to ${metrics.email14.toFixed(1)}h (vs ${metrics.email60.toFixed(1)}h baseline).`;
+      case 'meetings': return `Cancellation rate increased by ${((metrics.cancel14 - metrics.cancel60) * 100).toFixed(0)}% recently.`;
+      case 'payment': return `Average days to pay increased to ${metrics.pay14.toFixed(1)} days.`;
+      case 'support': return `Recent support tickets show negative sentiment (${metrics.sent14.toFixed(2)}).`;
+      case 'adoption': return `Active features dropped to ${metrics.feat14} (was ${metrics.feat60}).`;
+      default: return "Multiple minor risk factors detected.";
+    }
   }
 
   getRiskLevel(score: number): RiskLevel {

@@ -1,6 +1,6 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { LRUCache } from 'lru-cache';
-import { Client, ClientEvent, RiskAnalysis } from "../types";
+import { Client, ClientEvent } from "../types";
 
 class GeminiService {
   private apiKey: string | undefined;
@@ -18,7 +18,6 @@ class GeminiService {
   }
 
   private generateCacheKey(prompt: string): string {
-    // Simple base64 encoding for cache key
     return `gemini_${btoa(encodeURIComponent(prompt)).slice(0, 50)}`;
   }
 
@@ -30,7 +29,7 @@ class GeminiService {
   }
 
   async analyzeSentiment(text: string): Promise<number> {
-    if (!this.apiKey) return (Math.random() * 2) - 1; // Mock if no key
+    if (!this.apiKey) return (Math.random() * 2) - 1; 
 
     const prompt = `Analyze sentiment (-1.0 to 1.0) of: "${text}"`;
     const cacheKey = this.generateCacheKey(prompt);
@@ -40,7 +39,7 @@ class GeminiService {
     }
 
     try {
-        const response = await this.callGeminiWithRetry(prompt, true); // Expect JSON
+        const response = await this.callGeminiWithRetry(prompt, true); 
         const json = JSON.parse(response);
         const sentiment = json.sentiment || 0;
         this.cache.set(cacheKey, sentiment.toString());
@@ -51,15 +50,19 @@ class GeminiService {
     }
   }
 
-  async generateOutreachMessage(client: Client, topRisks: string[]): Promise<string> {
+  async generateOutreachMessage(client: Client, topRisk: string, playbook: string): Promise<string> {
     if (!this.apiKey) return "Simulated outreach message due to missing API Key.";
 
     const prompt = `
       You are a Customer Success Manager. 
       Client: ${client.name} (${client.company}) - Segment: ${client.segment}.
-      Top risk factors: ${topRisks.join(', ')}.
-      Write a short (under 100 words), personalized, empathetic outreach email body. 
-      Do not mention "health score". Focus on helping.
+      Primary Risk: ${topRisk}.
+      Selected Playbook: ${playbook}.
+      
+      Write a short (under 100 words), personalized email body.
+      Tone: Helpful, Professional, Relationship-focused.
+      Goal: Execute the ${playbook} strategy to address the ${topRisk} risk.
+      Do not mention "health score" or "algorithm".
     `;
     
     const cacheKey = this.generateCacheKey(prompt);
