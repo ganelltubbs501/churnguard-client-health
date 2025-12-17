@@ -1,82 +1,119 @@
 import { GoogleGenAI, Type } from "@google/genai";
-import { RiskBreakdown, Client } from "../types";
+import { LRUCache } from 'lru-cache';
+import { Client, ClientEvent, RiskAnalysis } from "../types";
 
-// NOTE: In a real production app, this would be backend-side.
-// The user must provide their key via environment variable or context.
-// For this demo, we assume process.env.API_KEY is available or prompt user.
+class GeminiService {
+  private apiKey: string | undefined;
+  private cache: LRUCache<string, string>;
+  private rateLimitDelay = 1000; // ms
+  private lastRequestTime = 0;
 
-export const generateOutreachMessage = async (
-  client: Client,
-  topRiskFactors: string[]
-): Promise<string> => {
-  if (!process.env.API_KEY) {
-    return "API Key missing. Please set process.env.API_KEY or configure it.";
+  constructor() {
+    this.apiKey = process.env.API_KEY;
+    this.cache = new LRUCache({ max: 50, ttl: 3600000 }); // 1 hour TTL
   }
 
-  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-
-  const prompt = `
-    You are a Customer Success Manager. 
-    Client: ${client.name} (${client.company}) - Segment: ${client.segment}.
-    
-    The client's health score has dropped to ${client.healthScore}.
-    The top risk factors detected by our system are: ${topRiskFactors.join(', ')}.
-    
-    Write a short, personalized, and empathetic outreach email (subject and body) to the client.
-    Do not mention the "health score" explicitly to the client. Focus on the issues detected (e.g., if they stopped using features, ask if they need training. If they are canceling meetings, check in on their schedule).
-    Keep it under 150 words.
-    Format:
-    Subject: [Subject Line]
-    
-    [Body]
-  `;
-
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: prompt,
-    });
-    return response.text || "Could not generate message.";
-  } catch (error) {
-    console.error("Gemini Error:", error);
-    return "Error generating outreach message. Please check API Key.";
-  }
-};
-
-export const analyzeSentiment = async (text: string): Promise<number> => {
-   if (!process.env.API_KEY) {
-    console.warn("No API Key, returning random sentiment");
-    return Math.random() * 2 - 1; // Mock for demo if no key
+  private async sleep(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
   }
 
-  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+  private generateCacheKey(prompt: string): string {
+    // Simple base64 encoding for cache key
+    return `gemini_${btoa(encodeURIComponent(prompt)).slice(0, 50)}`;
+  }
 
-  const prompt = `
-    Analyze the sentiment of the following support ticket text. 
-    Return a single number between -1.0 (very negative) and 1.0 (very positive).
-    
-    Text: "${text}"
-  `;
-
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            sentiment: { type: Type.NUMBER },
-          },
-        },
+  private getClient(): GoogleGenAI {
+      if (!this.apiKey) {
+          throw new Error("API Key missing");
       }
-    });
-    
-    const json = JSON.parse(response.text || "{}");
-    return json.sentiment || 0;
-  } catch (error) {
-    console.error("Sentiment Analysis Error:", error);
-    return 0;
+      return new GoogleGenAI({ apiKey: this.apiKey });
   }
-};
+
+  async analyzeSentiment(text: string): Promise<number> {
+    if (!this.apiKey) return (Math.random() * 2) - 1; // Mock if no key
+
+    const prompt = `Analyze sentiment (-1.0 to 1.0) of: "${text}"`;
+    const cacheKey = this.generateCacheKey(prompt);
+
+    if (this.cache.has(cacheKey)) {
+        return parseFloat(this.cache.get(cacheKey)!);
+    }
+
+    try {
+        const response = await this.callGeminiWithRetry(prompt, true); // Expect JSON
+        const json = JSON.parse(response);
+        const sentiment = json.sentiment || 0;
+        this.cache.set(cacheKey, sentiment.toString());
+        return sentiment;
+    } catch (e) {
+        console.error("Sentiment analysis failed", e);
+        return 0;
+    }
+  }
+
+  async generateOutreachMessage(client: Client, topRisks: string[]): Promise<string> {
+    if (!this.apiKey) return "Simulated outreach message due to missing API Key.";
+
+    const prompt = `
+      You are a Customer Success Manager. 
+      Client: ${client.name} (${client.company}) - Segment: ${client.segment}.
+      Top risk factors: ${topRisks.join(', ')}.
+      Write a short (under 100 words), personalized, empathetic outreach email body. 
+      Do not mention "health score". Focus on helping.
+    `;
+    
+    const cacheKey = this.generateCacheKey(prompt);
+    if (this.cache.has(cacheKey)) return this.cache.get(cacheKey)!;
+
+    try {
+        const msg = await this.callGeminiWithRetry(prompt, false);
+        this.cache.set(cacheKey, msg);
+        return msg;
+    } catch (e) {
+        console.error("Outreach generation failed", e);
+        return "Could not generate message at this time.";
+    }
+  }
+
+  private async callGeminiWithRetry(prompt: string, expectJson: boolean, maxRetries = 3): Promise<string> {
+      const ai = this.getClient();
+      
+      for (let i = 0; i < maxRetries; i++) {
+          try {
+              const now = Date.now();
+              const timeSinceLast = now - this.lastRequestTime;
+              if (timeSinceLast < this.rateLimitDelay) {
+                  await this.sleep(this.rateLimitDelay - timeSinceLast);
+              }
+              this.lastRequestTime = Date.now();
+
+              const config: any = {};
+              if (expectJson) {
+                  config.responseMimeType = "application/json";
+                  config.responseSchema = {
+                      type: Type.OBJECT,
+                      properties: { sentiment: { type: Type.NUMBER } }
+                  };
+              }
+
+              const response = await ai.models.generateContent({
+                  model: 'gemini-3-flash-preview',
+                  contents: prompt,
+                  config
+              });
+
+              return response.text || "";
+          } catch (error: any) {
+              if (i === maxRetries - 1) throw error;
+              if (error.message?.includes('429')) {
+                  await this.sleep(Math.pow(2, i) * 1000);
+              } else {
+                  throw error;
+              }
+          }
+      }
+      throw new Error("Failed after retries");
+  }
+}
+
+export const geminiService = new GeminiService();

@@ -18,7 +18,7 @@ export interface ClientEvent {
   type: EventType;
   timestamp: number;
   value: number; // For sentiment (-1 to 1), hours, boolean (0/1), etc.
-  meta?: any;
+  meta?: Record<string, any>;
 }
 
 export interface RiskBreakdown {
@@ -48,6 +48,14 @@ export interface Intervention {
   generatedMessage: string;
   status: 'pending' | 'sent' | 'resolved' | 'churned';
   createdAt: number;
+}
+
+export interface RiskAnalysis {
+  riskLevel: 'critical' | 'at_risk' | 'healthy';
+  primaryRiskFactor: string;
+  secondaryRisks: string[];
+  confidence: number;
+  likelyCause: string;
 }
 
 export interface AppState {
