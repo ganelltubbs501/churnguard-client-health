@@ -1,0 +1,5 @@
+{
+  "name": "ChurnGuard - Predictive Client Health",
+  "description": "A predictive dashboard that monitors behavioral changes across CRM and email to assign dynamic health scores and automate interventions using Gemini.",
+  "requestFramePermissions": []
+}
