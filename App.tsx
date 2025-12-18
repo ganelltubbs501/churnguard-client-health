@@ -90,7 +90,8 @@ export default function App() {
         const metrics = scoringEngine.calculateMetrics(allClientEvents);
         const breakdown = scoringEngine.calculateRiskBreakdown(metrics);
         const weights = scoringEngine.getWeights(targetClient.segment);
-        const score = scoringEngine.calculateHealthScore(breakdown, weights);
+        // CRITICAL UPDATE: Pass metrics to calculateHealthScore for dynamic weighting
+        const score = scoringEngine.calculateHealthScore(breakdown, weights, metrics);
         const riskLevel = scoringEngine.getRiskLevel(score);
         const confidence = scoringEngine.calculateConfidence(metrics.totalEventsLast30d);
         const explanation = scoringEngine.generateExplanation(breakdown, metrics);
@@ -144,7 +145,8 @@ export default function App() {
     const metrics = scoringEngine.calculateMetrics(allClientEvents);
     const breakdown = scoringEngine.calculateRiskBreakdown(metrics);
     const weights = scoringEngine.getWeights(selectedClient.segment);
-    const score = scoringEngine.calculateHealthScore(breakdown, weights);
+    // CRITICAL UPDATE: Pass metrics for dynamic weighting
+    const score = scoringEngine.calculateHealthScore(breakdown, weights, metrics);
     const riskLevel = scoringEngine.getRiskLevel(score);
     const confidence = scoringEngine.calculateConfidence(metrics.totalEventsLast30d);
     const explanation = scoringEngine.generateExplanation(breakdown, metrics);

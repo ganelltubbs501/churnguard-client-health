@@ -9,7 +9,8 @@ class GeminiService {
   private lastRequestTime = 0;
 
   constructor() {
-    this.apiKey = process.env.API_KEY;
+    // Support both GEMINI_API_KEY (preferred per new guidelines) and API_KEY (platform default)
+    this.apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
     this.cache = new LRUCache({ max: 50, ttl: 3600000 }); // 1 hour TTL
   }
 
@@ -23,6 +24,8 @@ class GeminiService {
 
   private getClient(): GoogleGenAI {
       if (!this.apiKey) {
+          console.warn("Gemini API Key is missing. Features will be simulated.");
+          // We throw here to be caught by the caller who will handle the missing key gracefuly or return simulation text
           throw new Error("API Key missing");
       }
       return new GoogleGenAI({ apiKey: this.apiKey });
@@ -51,7 +54,7 @@ class GeminiService {
   }
 
   async generateOutreachMessage(client: Client, topRisk: string, playbook: string): Promise<string> {
-    if (!this.apiKey) return "Simulated outreach message due to missing API Key.";
+    if (!this.apiKey) return "Simulated outreach message due to missing API Key. Please set GEMINI_API_KEY.";
 
     const prompt = `
       You are a Customer Success Manager. 
