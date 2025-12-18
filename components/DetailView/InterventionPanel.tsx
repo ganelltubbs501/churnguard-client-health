@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Intervention, Client } from '../../types';
+import { Intervention, Client, RiskBreakdown } from '../../types';
 import { Layers, CheckCircle, RefreshCw, ThumbsUp, ThumbsDown, Lightbulb, AlertTriangle } from 'lucide-react';
 import { useGeminiAnalysis } from '../../hooks/useGeminiAnalysis';
-import { scoringEngine } from '../../services/scoringEngine';
 
 interface Props {
   client: Client;
@@ -26,25 +25,64 @@ export function InterventionPanel({ client, interventions, onSave, onOutcome }: 
   
   const { loading, error, generateMessage } = useGeminiAnalysis();
 
+  // Lightweight stub mapping function as requested
+  const getRecommendedStrategy = (breakdown: RiskBreakdown): string => {
+      const risks = Object.entries(breakdown).sort(([, a], [, b]) => (b as number) - (a as number));
+      const topRisk = risks[0][0];
+
+      switch(topRisk) {
+          case 'support': return 'Save';            // High negative sentiment
+          case 'email': return 'Re-Engage';         // Ghosting
+          case 'adoption': return 'Train';          // Low usage
+          case 'payment': return 'Billing Assist';  // Late payment
+          case 'meetings': return 'Exec Reset';     // Cancellations
+          default: return 'General Check-in';
+      }
+  };
+
   useEffect(() => {
-    const recommended = scoringEngine.getRecommendedPlaybook(client.riskBreakdown);
+    // Use the local stub mapping for the recommendation
+    const recommended = getRecommendedStrategy(client.riskBreakdown);
     setRecommendedPlaybook(recommended);
     setSelectedPlaybook(recommended);
     setDraft(null);
   }, [client]);
 
   const handleGenerate = async () => {
-    const risks = Object.entries(client.riskBreakdown).sort(([, a], [, b]) => b - a);
+    const risks = Object.entries(client.riskBreakdown).sort(([, a], [, b]) => (b as number) - (a as number));
     const topRisk = risks[0][0]; 
     const msg = await generateMessage(client, topRisk, selectedPlaybook);
     if (msg) setDraft(msg);
   };
 
   const getAvailablePlaybooks = () => {
-      const risks = Object.entries(client.riskBreakdown).sort(([, a], [, b]) => b - a);
-      const topRisk = risks[0][0];
-      const riskPlaybooks = PLAYBOOKS[topRisk as keyof typeof PLAYBOOKS] || ['General Outreach'];
-      return Array.from(new Set([...riskPlaybooks, recommendedPlaybook]));
+      // Sort risks by severity (descending)
+      const sortedRisks = Object.entries(client.riskBreakdown)
+        .sort(([, a], [, b]) => (b as number) - (a as number));
+
+      // Take top 3 risk keys
+      const topRiskKeys = sortedRisks.slice(0, 3).map(([key]) => key);
+
+      const options: string[] = [];
+
+      // 1. Prioritize the AI recommended playbook (Highest Risk Strategy)
+      if (recommendedPlaybook) {
+          options.push(recommendedPlaybook);
+      }
+
+      // 2. Add playbooks for the top 3 risks in order of severity
+      topRiskKeys.forEach(key => {
+          const playbookKey = key as keyof typeof PLAYBOOKS;
+          const strategies = PLAYBOOKS[playbookKey];
+          if (strategies) {
+              options.push(...strategies);
+          }
+      });
+
+      // 3. Ensure uniqueness while preserving order
+      const uniqueOptions = Array.from(new Set(options));
+      
+      return uniqueOptions.length > 0 ? uniqueOptions : ['General Outreach'];
   };
 
   const isRateLimited = error && (error.includes('Rate limit') || error.includes('429'));

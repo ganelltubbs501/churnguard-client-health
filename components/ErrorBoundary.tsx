@@ -2,7 +2,7 @@ import React from 'react';
 import { telemetry } from '../services/telemetry';
 
 interface Props {
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 interface State {
@@ -11,9 +11,12 @@ interface State {
 }
 
 export class ErrorBoundary extends React.Component<Props, State> {
+  public state: State = { hasError: false, error: null };
+  readonly props: Props;
+
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.props = props;
   }
 
   static getDerivedStateFromError(error: Error): State {

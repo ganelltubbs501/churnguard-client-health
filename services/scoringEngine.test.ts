@@ -4,6 +4,11 @@
 import { ScoringEngine, ScoringWeights } from './scoringEngine';
 import { ClientEvent, RiskBreakdown } from '../types';
 
+declare var describe: any;
+declare var beforeEach: any;
+declare var test: any;
+declare var expect: any;
+
 describe('ScoringEngine', () => {
     let engine: ScoringEngine;
     const mockWeights: ScoringWeights = {

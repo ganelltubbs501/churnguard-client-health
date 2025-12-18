@@ -3,6 +3,7 @@ import { Client, ClientEvent, Intervention } from '../../types';
 import { MetricsSection } from './MetricsSection';
 import { RiskBreakdownChart } from './RiskBreakdown';
 import { InterventionPanel } from './InterventionPanel';
+import { ExplainabilityPanel } from './ExplainabilityPanel';
 import { SignalLog } from './SignalLog';
 import { Plus, Wifi, WifiOff } from 'lucide-react';
 
@@ -68,12 +69,16 @@ export function ClientDetail({
             </div>
         </header>
 
-        <div className="p-8 space-y-8 overflow-y-auto flex-1">
-             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-80">
+        <div className="p-8 space-y-6 overflow-y-auto flex-1">
+             {/* Top Row: Metrics, Explainability, Risk Chart */}
+             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 h-[22rem]">
                   <MetricsSection client={client} />
+                  <ExplainabilityPanel client={client} />
                   <RiskBreakdownChart breakdown={client.riskBreakdown} />
              </div>
-             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-96">
+             
+             {/* Bottom Row: Interventions & Signals */}
+             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-[28rem]">
                   <InterventionPanel 
                     client={client} 
                     interventions={interventions} 
