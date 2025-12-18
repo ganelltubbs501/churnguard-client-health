@@ -2,7 +2,7 @@ import React from 'react';
 import { Client, RiskLevel } from '../../types';
 import { StatusBadge } from '../Common/StatusBadge';
 import { LineChart, Line, ResponsiveContainer, Tooltip } from 'recharts';
-import { AlertCircle, HelpCircle } from 'lucide-react';
+import { AlertCircle, HelpCircle, TrendingDown, TrendingUp } from 'lucide-react';
 
 export function MetricsSection({ client }: { client: Client }) {
   // Color based on confidence
@@ -37,12 +37,22 @@ export function MetricsSection({ client }: { client: Client }) {
 
         {/* Explainability Block */}
         <div className="mt-4 mb-2 p-3 bg-slate-50 rounded-lg border border-slate-100">
-             <div className="flex items-start gap-2">
+             <div className="flex items-start gap-2 mb-2">
                  <AlertCircle size={14} className="text-slate-400 mt-0.5 shrink-0" />
                  <p className="text-xs text-slate-600 leading-snug">
-                     <span className="font-semibold text-slate-700">Why this score?</span> {client.scoreExplanation}
+                     <span className="font-semibold text-slate-700">Analysis:</span> {client.scoreExplanation}
                  </p>
              </div>
+             {client.scoreDrivers && client.scoreDrivers.length > 0 && (
+                <div className="flex flex-wrap gap-2 pl-6">
+                    {client.scoreDrivers.map((driver, i) => (
+                        <span key={i} className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-slate-200 text-[10px] font-medium text-slate-600 shadow-sm">
+                            <TrendingDown size={10} className="text-red-500" />
+                            {driver}
+                        </span>
+                    ))}
+                </div>
+             )}
         </div>
 
         <div className="h-20 -mx-2">

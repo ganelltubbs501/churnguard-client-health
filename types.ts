@@ -39,6 +39,7 @@ export interface Client {
   healthScore: number;
   confidenceScore: number; // 0-100 based on data volume
   scoreExplanation: string; // "Why this score?"
+  scoreDrivers: string[]; // Specific factors: "Email +24%", "Payments +2 days"
   riskLevel: RiskLevel;
   riskBreakdown: RiskBreakdown;
   lastScoreAt: number;

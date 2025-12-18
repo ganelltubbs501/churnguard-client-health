@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Intervention, Client } from '../../types';
-import { Layers, CheckCircle, RefreshCw, ThumbsUp, ThumbsDown, Minus } from 'lucide-react';
+import { Layers, CheckCircle, RefreshCw, ThumbsUp, ThumbsDown, Lightbulb } from 'lucide-react';
 import { useGeminiAnalysis } from '../../hooks/useGeminiAnalysis';
+import { scoringEngine } from '../../services/scoringEngine';
 
 interface Props {
   client: Client;
@@ -21,28 +22,34 @@ const PLAYBOOKS = {
 export function InterventionPanel({ client, interventions, onSave, onOutcome }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   const [selectedPlaybook, setSelectedPlaybook] = useState<string>('');
-  const [topRiskFactor, setTopRiskFactor] = useState<string>('');
+  const [recommendedPlaybook, setRecommendedPlaybook] = useState<string>('');
   
   const { loading, generateMessage } = useGeminiAnalysis();
+
+  useEffect(() => {
+    // Update recommended playbook when client changes
+    const recommended = scoringEngine.getRecommendedPlaybook(client.riskBreakdown);
+    setRecommendedPlaybook(recommended);
+    // Auto-select recommended if nothing else selected
+    setSelectedPlaybook(recommended);
+    setDraft(null);
+  }, [client]);
 
   const handleGenerate = async () => {
     // Identify top risk
     const risks = Object.entries(client.riskBreakdown).sort(([, a], [, b]) => b - a);
-    const topRisk = risks[0][0]; // e.g. 'email'
-    setTopRiskFactor(topRisk);
+    const topRisk = risks[0][0]; 
 
-    // Default playbook if not set
-    const playbook = selectedPlaybook || (PLAYBOOKS[topRisk as keyof typeof PLAYBOOKS]?.[0] || 'General Outreach');
-    setSelectedPlaybook(playbook);
-
-    const msg = await generateMessage(client, topRisk, playbook);
+    const msg = await generateMessage(client, topRisk, selectedPlaybook);
     if (msg) setDraft(msg);
   };
 
   const getAvailablePlaybooks = () => {
       const risks = Object.entries(client.riskBreakdown).sort(([, a], [, b]) => b - a);
       const topRisk = risks[0][0];
-      return PLAYBOOKS[topRisk as keyof typeof PLAYBOOKS] || ['General Outreach'];
+      const riskPlaybooks = PLAYBOOKS[topRisk as keyof typeof PLAYBOOKS] || ['General Outreach'];
+      // Ensure the recommended one is in the list if logic differs
+      return Array.from(new Set([...riskPlaybooks, recommendedPlaybook]));
   };
 
   return (
@@ -55,15 +62,19 @@ export function InterventionPanel({ client, interventions, onSave, onOutcome }: 
         </div>
 
         {/* Generator Controls */}
-        {client.healthScore < 65 && !draft && (
-            <div className="mb-4 flex flex-col gap-2">
+        {client.healthScore < 80 && !draft && (
+            <div className="mb-4 flex flex-col gap-3">
+                <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-100 rounded text-xs text-blue-700">
+                    <Lightbulb size={14} className="text-blue-500" />
+                    <span>Recommended Strategy: <strong>{recommendedPlaybook}</strong></span>
+                </div>
+
                 <div className="flex gap-2">
                     <select 
                         className="flex-1 text-sm border border-slate-200 rounded px-2 py-1.5 bg-slate-50"
                         value={selectedPlaybook}
                         onChange={(e) => setSelectedPlaybook(e.target.value)}
                     >
-                        <option value="">Select Playbook...</option>
                         {getAvailablePlaybooks().map(pb => (
                             <option key={pb} value={pb}>{pb}</option>
                         ))}

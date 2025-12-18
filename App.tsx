@@ -11,6 +11,7 @@ import { clientService } from './services/api';
 import { scoringEngine } from './services/scoringEngine';
 import { ClientEvent, EventType, Intervention } from './types';
 import { INITIAL_EVENTS, INITIAL_INTERVENTIONS } from './constants';
+import { Info } from 'lucide-react';
 
 export default function App() {
   const { clients, loading, error, refetch, updateClient } = useClients();
@@ -90,11 +91,11 @@ export default function App() {
         const metrics = scoringEngine.calculateMetrics(allClientEvents);
         const breakdown = scoringEngine.calculateRiskBreakdown(metrics);
         const weights = scoringEngine.getWeights(targetClient.segment);
-        // CRITICAL UPDATE: Pass metrics to calculateHealthScore for dynamic weighting
         const score = scoringEngine.calculateHealthScore(breakdown, weights, metrics);
         const riskLevel = scoringEngine.getRiskLevel(score);
         const confidence = scoringEngine.calculateConfidence(metrics.totalEventsLast30d);
         const explanation = scoringEngine.generateExplanation(breakdown, metrics);
+        const drivers = scoringEngine.calculateDrivers(metrics);
 
         const newHistory = [...targetClient.scoreHistory];
         if (Math.abs(targetClient.healthScore - score) > 0) {
@@ -107,6 +108,7 @@ export default function App() {
             healthScore: score,
             confidenceScore: confidence,
             scoreExplanation: explanation,
+            scoreDrivers: drivers,
             riskLevel,
             riskBreakdown: breakdown,
             scoreHistory: newHistory,
@@ -145,17 +147,18 @@ export default function App() {
     const metrics = scoringEngine.calculateMetrics(allClientEvents);
     const breakdown = scoringEngine.calculateRiskBreakdown(metrics);
     const weights = scoringEngine.getWeights(selectedClient.segment);
-    // CRITICAL UPDATE: Pass metrics for dynamic weighting
     const score = scoringEngine.calculateHealthScore(breakdown, weights, metrics);
     const riskLevel = scoringEngine.getRiskLevel(score);
     const confidence = scoringEngine.calculateConfidence(metrics.totalEventsLast30d);
     const explanation = scoringEngine.generateExplanation(breakdown, metrics);
+    const drivers = scoringEngine.calculateDrivers(metrics);
     
     updateClient({
         ...selectedClient,
         healthScore: score,
         confidenceScore: confidence,
         scoreExplanation: explanation,
+        scoreDrivers: drivers,
         riskLevel,
         riskBreakdown: breakdown,
         lastScoreAt: Date.now()
@@ -182,7 +185,13 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="flex h-screen bg-slate-50 font-sans text-slate-900 overflow-hidden">
+      <div className="flex h-screen bg-slate-50 font-sans text-slate-900 overflow-hidden flex-col">
+        {/* Demo Mode Banner */}
+        <div className="bg-brand-900 text-white text-xs py-1.5 px-4 flex items-center justify-center gap-2 shadow-md z-50">
+           <Info size={14} className="text-brand-300" />
+           <span className="font-medium tracking-wide">DEMO MODE: Simulated environment with synthetic event generation</span>
+        </div>
+
         {loading ? (
            <div className="flex-1 flex items-center justify-center">
              <LoadingSpinner />
@@ -192,7 +201,7 @@ export default function App() {
              <ErrorMessage message={error} onRetry={refetch} />
            </div>
         ) : (
-          <>
+          <div className="flex flex-1 overflow-hidden">
             <ClientList 
               clients={clients} 
               selectedId={selectedClientId} 
@@ -217,7 +226,7 @@ export default function App() {
                 </div>
               )}
             </main>
-          </>
+          </div>
         )}
       </div>
     </ErrorBoundary>

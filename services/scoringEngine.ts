@@ -43,7 +43,6 @@ export class ScoringEngine {
     const cancelRate = (arr: ClientEvent[]) => arr.length ? arr.filter(e => e.type === 'meeting_canceled').length / arr.length : null;
 
     // Metrics for 14d and 60d (baseline)
-    // Note: If 60d is missing, we can't calculate trend risks safely.
     return {
         email14: avg(getEmails(events14d)),
         email60: avg(getEmails(events60d)),
@@ -57,7 +56,7 @@ export class ScoringEngine {
         sent14: avg(getSupport(events14d)),
         
         feat14: getFeatures(events14d),
-        feat60: getFeatures(events60d), // Count returns 0 if empty, which is valid for features
+        feat60: getFeatures(events60d), 
         
         totalEventsLast30d: events.filter(e => e.timestamp > now - 30 * day).length
     };
@@ -88,20 +87,14 @@ export class ScoringEngine {
       // 4. Support Sentiment
       let riskSupport = 0;
       if (metrics.sent14 !== null) {
-          // Sentiment is -1 to 1. Negative is bad.
           riskSupport = this.clamp(metrics.sent14 < 0 ? Math.abs(metrics.sent14) : 0, 0, 1);
       }
 
       // 5. Adoption Decline
       let riskAdoption = 0;
       if (metrics.feat60 > 0) {
-          // If feat14 is 0 and feat60 was > 0, risk is high.
           const adoptionRatio = metrics.feat14 / metrics.feat60;
           riskAdoption = this.clamp((1 - adoptionRatio) / 0.4, 0, 1);
-      } else if (metrics.feat14 === 0) {
-          // If both are 0, technically no decline, but low adoption might be a risk? 
-          // For churn prediction, we focus on *change*. If never used features, risk is handled by onboarding logic, not churn logic usually.
-          riskAdoption = 0; 
       }
 
       return {
@@ -114,13 +107,12 @@ export class ScoringEngine {
   }
 
   calculateHealthScore(breakdown: RiskBreakdown, weights: ScoringWeights, metrics: any): number {
-    // Determine which metrics are valid to normalize weights dynamically
     const sufficiency = {
         email: metrics.email14 !== null && metrics.email60 !== null,
         meetings: metrics.cancel14 !== null && metrics.cancel60 !== null,
         payment: metrics.pay14 !== null && metrics.pay60 !== null,
         support: metrics.sent14 !== null,
-        adoption: metrics.feat60 > 0 || metrics.feat14 > 0 // At least some feature data exists
+        adoption: metrics.feat60 > 0 || metrics.feat14 > 0 
     };
 
     let activeWeightSum = 0;
@@ -134,19 +126,65 @@ export class ScoringEngine {
         }
     });
 
-    // If no data is available, we return a neutral score (100) or could be 50. 
-    // Given we have a Confidence Score elsewhere, returning 100 (No Risk Detected) is technically accurate based on available data.
     if (activeWeightSum === 0) return 100;
 
-    // Normalize risk to 0-1 scale based on the subset of active weights
     const normalizedRisk = totalWeightedRisk / activeWeightSum;
-
     return Math.round(100 - (normalizedRisk * 100));
   }
 
   calculateConfidence(eventCount30d: number): number {
-    // Basic heuristic: 50 events/month is "full confidence"
     return Math.min(100, Math.round((eventCount30d / 50) * 100));
+  }
+
+  // Identifies key drivers of score change (e.g. "Email +24%")
+  calculateDrivers(metrics: any): string[] {
+    const drivers: string[] = [];
+    
+    // Email (Lower is better)
+    if (metrics.email14 && metrics.email60) {
+        const pct = ((metrics.email14 - metrics.email60) / metrics.email60) * 100;
+        if (pct > 10) drivers.push(`Email Response +${pct.toFixed(0)}%`);
+    }
+
+    // Meetings (Cancellation rate - Lower is better)
+    if (metrics.cancel14 !== null && metrics.cancel60 !== null) {
+       const diff = metrics.cancel14 - metrics.cancel60;
+       if (diff > 0.1) drivers.push(`Cancellations +${(diff*100).toFixed(0)}%`);
+    }
+
+    // Payment (Days to pay - Lower is better)
+    if (metrics.pay14 && metrics.pay60) {
+        const pct = ((metrics.pay14 - metrics.pay60) / metrics.pay60) * 100;
+        if (pct > 10) drivers.push(`Payment Delay +${pct.toFixed(0)}%`);
+    }
+    
+    // Support (Sentiment - Higher is better)
+    if (metrics.sent14 !== null && metrics.sent14 < -0.2) {
+        drivers.push(`Negative Sentiment (${metrics.sent14.toFixed(1)})`);
+    }
+
+    // Adoption (Feature count - Higher is better)
+    if (metrics.feat14 !== null && metrics.feat60 !== null) {
+        const diff = metrics.feat60 - metrics.feat14;
+        if (diff >= 1) drivers.push(`Feature Usage -${diff}`);
+    }
+
+    return drivers.slice(0, 3);
+  }
+
+  // Maps the highest risk factor to a recommended playbook
+  getRecommendedPlaybook(breakdown: RiskBreakdown): string {
+    const risks = Object.entries(breakdown).sort(([, a], [, b]) => b - a);
+    const topRisk = risks[0][0]; // e.g. 'email'
+    
+    switch(topRisk) {
+        case 'email': return 'Re-engagement Drip';
+        case 'meetings': return 'Executive Alignment';
+        case 'payment': return 'Billing Friction Check';
+        case 'support': return 'Technical Escalation';
+        case 'adoption': return 'Training Offer';
+        default: return 'General Check-in';
+    }
   }
 
   generateExplanation(breakdown: RiskBreakdown, metrics: any): string {
@@ -158,13 +196,11 @@ export class ScoringEngine {
       { key: 'adoption', val: breakdown.adoption, label: 'Feature Adoption' },
     ];
     
-    // Find top risk
     risks.sort((a, b) => b.val - a.val);
     const topRisk = risks[0];
 
     if (topRisk.val < 0.2) return "Client behavior is stable across all available metrics.";
 
-    // Logic for explanation string based on metric type
     switch (topRisk.key) {
       case 'email': 
         if (metrics.email14 === null) return "Email risk detected.";
