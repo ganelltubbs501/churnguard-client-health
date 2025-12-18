@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Intervention, Client } from '../../types';
-import { Layers, CheckCircle, RefreshCw, ThumbsUp, ThumbsDown, Lightbulb } from 'lucide-react';
+import { Layers, CheckCircle, RefreshCw, ThumbsUp, ThumbsDown, Lightbulb, AlertTriangle } from 'lucide-react';
 import { useGeminiAnalysis } from '../../hooks/useGeminiAnalysis';
 import { scoringEngine } from '../../services/scoringEngine';
 
@@ -24,22 +24,18 @@ export function InterventionPanel({ client, interventions, onSave, onOutcome }: 
   const [selectedPlaybook, setSelectedPlaybook] = useState<string>('');
   const [recommendedPlaybook, setRecommendedPlaybook] = useState<string>('');
   
-  const { loading, generateMessage } = useGeminiAnalysis();
+  const { loading, error, generateMessage } = useGeminiAnalysis();
 
   useEffect(() => {
-    // Update recommended playbook when client changes
     const recommended = scoringEngine.getRecommendedPlaybook(client.riskBreakdown);
     setRecommendedPlaybook(recommended);
-    // Auto-select recommended if nothing else selected
     setSelectedPlaybook(recommended);
     setDraft(null);
   }, [client]);
 
   const handleGenerate = async () => {
-    // Identify top risk
     const risks = Object.entries(client.riskBreakdown).sort(([, a], [, b]) => b - a);
     const topRisk = risks[0][0]; 
-
     const msg = await generateMessage(client, topRisk, selectedPlaybook);
     if (msg) setDraft(msg);
   };
@@ -48,9 +44,10 @@ export function InterventionPanel({ client, interventions, onSave, onOutcome }: 
       const risks = Object.entries(client.riskBreakdown).sort(([, a], [, b]) => b - a);
       const topRisk = risks[0][0];
       const riskPlaybooks = PLAYBOOKS[topRisk as keyof typeof PLAYBOOKS] || ['General Outreach'];
-      // Ensure the recommended one is in the list if logic differs
       return Array.from(new Set([...riskPlaybooks, recommendedPlaybook]));
   };
+
+  const isRateLimited = error && (error.includes('Rate limit') || error.includes('429'));
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 h-full flex flex-col">
@@ -69,6 +66,13 @@ export function InterventionPanel({ client, interventions, onSave, onOutcome }: 
                     <span>Recommended Strategy: <strong>{recommendedPlaybook}</strong></span>
                 </div>
 
+                {isRateLimited && (
+                   <div className="flex items-center gap-2 px-3 py-2 bg-amber-50 border border-amber-200 rounded text-xs text-amber-800">
+                      <AlertTriangle size={14} className="text-amber-600" />
+                      <span><strong>System Busy:</strong> AI rate limit reached. Retrying automatically or try again in a moment.</span>
+                   </div>
+                )}
+
                 <div className="flex gap-2">
                     <select 
                         className="flex-1 text-sm border border-slate-200 rounded px-2 py-1.5 bg-slate-50"
@@ -82,10 +86,10 @@ export function InterventionPanel({ client, interventions, onSave, onOutcome }: 
                     <button 
                         onClick={handleGenerate}
                         disabled={loading}
-                        className="px-3 py-1.5 bg-brand-600 text-white text-sm font-medium rounded hover:bg-brand-700 disabled:opacity-50 flex items-center gap-2"
+                        className="px-3 py-1.5 bg-brand-600 text-white text-sm font-medium rounded hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                     >
                         <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-                        Generate
+                        {loading ? 'Generating...' : 'Generate'}
                     </button>
                 </div>
             </div>
@@ -123,7 +127,6 @@ export function InterventionPanel({ client, interventions, onSave, onOutcome }: 
                                 <span className="ml-2 text-xs text-slate-400">{new Date(i.createdAt).toLocaleDateString()}</span>
                             </div>
                             
-                            {/* Outcome Actions */}
                             {!i.outcome ? (
                                 <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                                     <button onClick={() => onOutcome(i.id, 'positive')} className="p-1 hover:bg-green-100 rounded text-slate-400 hover:text-green-600" title="Success">

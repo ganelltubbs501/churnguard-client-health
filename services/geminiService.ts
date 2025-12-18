@@ -1,6 +1,7 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { LRUCache } from 'lru-cache';
 import { Client, ClientEvent } from "../types";
+import { telemetry } from "./telemetry";
 
 class GeminiService {
   private apiKey: string | undefined;
@@ -24,8 +25,8 @@ class GeminiService {
 
   private getClient(): GoogleGenAI {
       if (!this.apiKey) {
-          console.warn("Gemini API Key is missing. Features will be simulated.");
-          // We throw here to be caught by the caller who will handle the missing key gracefuly or return simulation text
+          const msg = "Gemini API Key is missing. Features will be simulated.";
+          console.warn(msg);
           throw new Error("API Key missing");
       }
       return new GoogleGenAI({ apiKey: this.apiKey });
@@ -48,7 +49,7 @@ class GeminiService {
         this.cache.set(cacheKey, sentiment.toString());
         return sentiment;
     } catch (e) {
-        console.error("Sentiment analysis failed", e);
+        telemetry.logError(e as Error, { context: 'analyzeSentiment', text });
         return 0;
     }
   }
@@ -75,8 +76,11 @@ class GeminiService {
         const msg = await this.callGeminiWithRetry(prompt, false);
         this.cache.set(cacheKey, msg);
         return msg;
-    } catch (e) {
-        console.error("Outreach generation failed", e);
+    } catch (e: any) {
+        telemetry.logError(e as Error, { context: 'generateOutreachMessage', client: client.id });
+        if (e.message.includes("Rate limit")) {
+          throw e; // Propagate rate limit specifically
+        }
         return "Could not generate message at this time.";
     }
   }
@@ -110,12 +114,19 @@ class GeminiService {
 
               return response.text || "";
           } catch (error: any) {
-              if (i === maxRetries - 1) throw error;
-              if (error.message?.includes('429')) {
-                  await this.sleep(Math.pow(2, i) * 1000);
-              } else {
-                  throw error;
+              const isRateLimit = error.message?.includes('429') || error.message?.includes('quota');
+              
+              if (isRateLimit) {
+                 if (i === maxRetries - 1) {
+                   throw new Error("Rate limit exceeded. Please try again later.");
+                 }
+                 // Exponential backoff
+                 await this.sleep(Math.pow(2, i + 1) * 1000);
+                 continue;
               }
+
+              if (i === maxRetries - 1) throw error;
+              throw error; // Don't retry non-transient errors blindly
           }
       }
       throw new Error("Failed after retries");

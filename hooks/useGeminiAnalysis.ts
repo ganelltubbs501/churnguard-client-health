@@ -11,8 +11,8 @@ export function useGeminiAnalysis() {
       setLoading(true);
       setError(null);
       return await geminiService.generateOutreachMessage(client, risk, playbook);
-    } catch (err) {
-      setError('Failed to generate message');
+    } catch (err: any) {
+      setError(err.message || 'Failed to generate message');
       return null;
     } finally {
       setLoading(false);

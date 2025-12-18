@@ -1,4 +1,5 @@
 import React from 'react';
+import { telemetry } from '../services/telemetry';
 
 interface Props {
   children: React.ReactNode;
@@ -20,21 +21,27 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('Error caught:', error, info);
+    telemetry.logError(error, { 
+      componentStack: info.componentStack,
+      location: 'ErrorBoundary'
+    });
   }
 
   render() {
     if (this.state.hasError) {
       return (
         <div className="flex items-center justify-center min-h-screen bg-red-50 text-red-900">
-          <div className="bg-white p-8 rounded-lg shadow border border-red-200">
+          <div className="bg-white p-8 rounded-lg shadow border border-red-200 max-w-md w-full">
             <h1 className="text-2xl font-bold mb-4">Something went wrong</h1>
-            <p className="text-gray-600 mb-4">{this.state.error?.message}</p>
+            <p className="text-gray-600 mb-6 text-sm">
+              We've logged this issue and notified our engineering team. 
+              {this.state.error?.message && <span className="block mt-2 font-mono text-xs bg-red-50 p-2 rounded">{this.state.error.message}</span>}
+            </p>
             <button
               onClick={() => window.location.reload()}
-              className="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700"
+              className="w-full bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 transition-colors font-medium"
             >
-              Reload Page
+              Reload Dashboard
             </button>
           </div>
         </div>
